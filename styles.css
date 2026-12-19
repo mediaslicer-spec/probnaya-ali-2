@@ -102,7 +102,13 @@ body.ali-body.is-intro-playing {
   object-fit: cover;
   object-position: center center;
   display: block;
-  background: #0b1033;
+  background: transparent;
+}
+
+@media (min-width: 681px) {
+  .ali-intro-video {
+    object-fit: contain;
+  }
 }
 
 .ali-tap-play-btn {

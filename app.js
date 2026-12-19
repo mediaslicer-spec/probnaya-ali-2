@@ -84,11 +84,10 @@
   let hideTimer = null;
 
   function getVideoAssetsForViewport() {
-    const isMobile = window.innerWidth <= 680;
     return {
-      mode: isMobile ? 'mobile' : 'desktop',
-      src: isMobile ? './assets/video/intro-mobile.mp4?v=ali2v4' : './assets/video/intro-desktop.mp4?v=ali2v4',
-      poster: isMobile ? './assets/video/intro-poster-mobile.jpg?v=ali2v4' : './assets/video/intro-poster-desktop.jpg?v=ali2v4',
+      mode: 'mobile',
+      src: './assets/video/intro-mobile.mp4?v=ali2v5',
+      poster: './assets/video/intro-poster-mobile.jpg?v=ali2v5',
     };
   }
 
