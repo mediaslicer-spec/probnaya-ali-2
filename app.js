@@ -87,8 +87,8 @@
     const isMobile = window.innerWidth <= 680;
     return {
       mode: isMobile ? 'mobile' : 'desktop',
-      src: isMobile ? './assets/video/intro-mobile.mp4?v=ali2v1' : './assets/video/intro-desktop.mp4?v=ali2v1',
-      poster: isMobile ? './assets/video/intro-poster-mobile.jpg?v=ali2v1' : './assets/video/intro-poster-desktop.jpg?v=ali2v1',
+      src: isMobile ? './assets/video/intro-mobile.mp4?v=ali2v2' : './assets/video/intro-desktop.mp4?v=ali2v2',
+      poster: isMobile ? './assets/video/intro-poster-mobile.jpg?v=ali2v2' : './assets/video/intro-poster-desktop.jpg?v=ali2v2',
     };
   }
 
