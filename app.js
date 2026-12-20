@@ -2,11 +2,13 @@
   'use strict';
 
   /* =========================================================================
-   * 1. ЛЁГКОЕ ЗВЁЗДНОЕ НЕБО НА ФОНЕ ВСЕГО САЙТА (1x, 30fps)
+   * 1. ЛЁГКОЕ ЗВЁЗДНОЕ НЕБО + РЕДКИЕ ПЛАВНЫЕ ПАДАЮЩИЕ МЕЛКИЕ ЗВЁЗДЫ (1x, 40fps)
    * ========================================================================= */
   const starCanvas = document.getElementById('ali-starfield-canvas');
   const starCtx = starCanvas.getContext('2d');
   let bgStars = [];
+  let shootingStars = [];
+  let nextMeteorAt = performance.now() + 2800;
   let starLastDraw = 0;
 
   function initStarfield() {
@@ -27,9 +29,35 @@
     }));
   }
 
+  function spawnShootingStar(now, w, h) {
+    const fromLeft = Math.random() < 0.55;
+    const startX = fromLeft ? w * (0.05 + Math.random() * 0.55) : w * (0.4 + Math.random() * 0.55);
+    const startY = h * (0.04 + Math.random() * 0.48);
+    const angle = fromLeft
+      ? (18 + Math.random() * 16) * (Math.PI / 180)
+      : (162 - Math.random() * 16) * (Math.PI / 180);
+    const dist = Math.min(w, h) * (0.32 + Math.random() * 0.26);
+    const dur = 1250 + Math.random() * 550; // плавно 1.25–1.8 сек
+
+    shootingStars.push({
+      x0: startX,
+      y0: startY,
+      dx: Math.cos(angle) * dist,
+      dy: Math.sin(angle) * dist,
+      tailLen: 52 + Math.random() * 44,
+      angle,
+      t0: now,
+      dur,
+      warm: Math.random() < 0.65,
+    });
+
+    // Редко, чтобы не мешали интерфейсу: следующая через 4.8–8.8 секунд
+    nextMeteorAt = now + 4800 + Math.random() * 4000;
+  }
+
   function renderStarfield(now) {
     requestAnimationFrame(renderStarfield);
-    if (now - starLastDraw < 32) return;
+    if (now - starLastDraw < 24) return;
     starLastDraw = now;
 
     const w = starCanvas.width;
@@ -62,6 +90,49 @@
         starCtx.fill();
       }
     }
+
+    // Редкие плавные падающие мелкие звёзды (только после завершения заставки)
+    if (!document.body.classList.contains('is-intro-playing') && now >= nextMeteorAt && shootingStars.length < 2) {
+      spawnShootingStar(now, w, h);
+    }
+
+    for (let i = shootingStars.length - 1; i >= 0; i--) {
+      const m = shootingStars[i];
+      const u = (now - m.t0) / m.dur;
+      if (u >= 1) {
+        shootingStars.splice(i, 1);
+        continue;
+      }
+      // Мягкое появление и растворение
+      const env = Math.sin(u * Math.PI);
+      const easeU = u * (1.2 - 0.2 * u);
+      const x = m.x0 + m.dx * easeU;
+      const y = m.y0 + m.dy * easeU;
+      const tx = x - Math.cos(m.angle) * m.tailLen * (0.55 + 0.45 * env);
+      const ty = y - Math.sin(m.angle) * m.tailLen * (0.55 + 0.45 * env);
+
+      const grad = starCtx.createLinearGradient(x, y, tx, ty);
+      grad.addColorStop(0, m.warm ? `rgba(255, 246, 196, ${0.82 * env})` : `rgba(236, 244, 255, ${0.78 * env})`);
+      grad.addColorStop(0.42, m.warm ? `rgba(255, 214, 92, ${0.34 * env})` : `rgba(186, 206, 255, ${0.30 * env})`);
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+
+      starCtx.globalAlpha = 1;
+      starCtx.strokeStyle = grad;
+      starCtx.lineWidth = 1.6;
+      starCtx.lineCap = 'round';
+      starCtx.beginPath();
+      starCtx.moveTo(x, y);
+      starCtx.lineTo(tx, ty);
+      starCtx.stroke();
+
+      // Мелкая яркая точка-головка звёздочки
+      starCtx.globalAlpha = 0.88 * env;
+      starCtx.fillStyle = m.warm ? '#fff9d6' : '#ffffff';
+      starCtx.beginPath();
+      starCtx.arc(x, y, 1.6, 0, Math.PI * 2);
+      starCtx.fill();
+    }
+
     starCtx.globalAlpha = 1;
   }
 
@@ -86,8 +157,8 @@
   function getVideoAssetsForViewport() {
     return {
       mode: 'mobile',
-      src: './assets/video/intro-mobile.mp4?v=ali2v5',
-      poster: './assets/video/intro-poster-mobile.jpg?v=ali2v5',
+      src: './assets/video/intro-mobile.mp4?v=ali2v6',
+      poster: './assets/video/intro-poster-mobile.jpg?v=ali2v6',
     };
   }
 
@@ -105,6 +176,7 @@
     introFinished = true;
     tapPlayBtn.hidden = true;
     document.body.classList.remove('is-intro-playing');
+    nextMeteorAt = performance.now() + 2200;
 
     if (hideTimer) {
       clearTimeout(hideTimer);
