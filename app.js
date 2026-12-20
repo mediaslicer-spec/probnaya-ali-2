@@ -28,21 +28,21 @@
   ];
 
   function createDustParticle(w, h, isForeground) {
-    const colorIdx = Math.random() < 0.12 ? 4 : Math.floor(Math.random() * 4);
+    const colorIdx = Math.random() < 0.14 ? 4 : Math.floor(Math.random() * 4);
     const rgb = DUST_COLORS[colorIdx];
-    const isGlint = Math.random() < (isForeground ? 0.22 : 0.16);
+    const isGlint = Math.random() < (isForeground ? 0.28 : 0.16);
     return {
       x: Math.random() * w,
       y: Math.random() * h,
-      r: isForeground ? 0.65 + Math.random() * 1.15 : 0.6 + Math.random() * 1.35,
-      vy: isForeground ? 11 + Math.random() * 16 : 7 + Math.random() * 14, // медленно падает вниз (px/сек)
-      vxDrift: (Math.random() - 0.5) * 4.5, // лёгкий боковой дрейф
-      swayAmp: isForeground ? 6 + Math.random() * 14 : 4 + Math.random() * 12,
-      swayFreq: 0.35 + Math.random() * 0.65,
+      r: isForeground ? 0.85 + Math.random() * 1.35 : 0.65 + Math.random() * 1.3,
+      vy: isForeground ? 14 + Math.random() * 18 : 8 + Math.random() * 14, // медленно сыпется вниз (px/сек)
+      vxDrift: (Math.random() - 0.5) * 5.2, // лёгкий боковой дрейф
+      swayAmp: isForeground ? 7 + Math.random() * 15 : 4 + Math.random() * 12,
+      swayFreq: 0.35 + Math.random() * 0.7,
       phase: Math.random() * Math.PI * 2,
-      twinkleSpeed: 1.1 + Math.random() * 2.1,
+      twinkleSpeed: 1.2 + Math.random() * 2.2,
       twinklePhase: Math.random() * Math.PI * 2,
-      baseAlpha: isForeground ? 0.24 + Math.random() * 0.34 : 0.32 + Math.random() * 0.44,
+      baseAlpha: isForeground ? 0.48 + Math.random() * 0.44 : 0.34 + Math.random() * 0.44,
       rgb,
       glint: isGlint,
     };
@@ -72,10 +72,11 @@
       sparkle: Math.random() < 0.14,
     }));
 
-    const bgDustCount = Math.min(72, Math.max(36, Math.floor(area / 17000)));
+    const bgDustCount = Math.min(68, Math.max(36, Math.floor(area / 18000)));
     bgDust = Array.from({ length: bgDustCount }, () => createDustParticle(viewW, viewH, false));
 
-    const fgDustCount = Math.min(28, Math.max(15, Math.floor(area / 42000)));
+    // Выраженный, но невесомый слой звёздной пыли, которая мягко сыпется прямо поверх интерфейса и плашек
+    const fgDustCount = Math.min(96, Math.max(54, Math.floor(area / 11500)));
     fgDust = Array.from({ length: fgDustCount }, () => createDustParticle(viewW, viewH, true));
   }
 
@@ -97,25 +98,25 @@
 
       // Плавное появление сверху и растворение снизу
       let edgeFade = 1;
-      if (drawY < 70) edgeFade = Math.max(0, (drawY + 12) / 82);
-      else if (drawY > h - 70) edgeFade = Math.max(0, (h + 16 - drawY) / 86);
+      if (drawY < 60) edgeFade = Math.max(0, (drawY + 12) / 72);
+      else if (drawY > h - 60) edgeFade = Math.max(0, (h + 16 - drawY) / 76);
 
-      const twinkle = 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(t * p.twinkleSpeed + p.twinklePhase));
+      const twinkle = 0.52 + 0.48 * (0.5 + 0.5 * Math.sin(t * p.twinkleSpeed + p.twinklePhase));
       const alpha = p.baseAlpha * twinkle * edgeFade;
-      if (alpha <= 0.015) continue;
+      if (alpha <= 0.02) continue;
 
       const [r, g, b] = p.rgb;
 
       // Мягкий светящийся ореол пылинки
-      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(alpha * 0.26).toFixed(3)})`;
+      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(alpha * 0.34).toFixed(3)})`;
       ctx.beginPath();
-      ctx.arc(drawX, drawY, p.r * 2.8, 0, Math.PI * 2);
+      ctx.arc(drawX, drawY, p.r * 3.1, 0, Math.PI * 2);
       ctx.fill();
 
-      // Яркое ядро пылинки или тонкая микро-искорка
+      // Яркое ядро пылинки или тонкая 4-лучевая микро-искорка
       ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
-      if (p.glint && twinkle > 0.72) {
-        const len = p.r * 3.1;
+      if (p.glint && twinkle > 0.68) {
+        const len = p.r * 3.4;
         ctx.beginPath();
         ctx.moveTo(drawX, drawY - len);
         ctx.lineTo(drawX + len * 0.22, drawY - len * 0.22);
