@@ -2,31 +2,137 @@
   'use strict';
 
   /* =========================================================================
-   * 1. ЛЁГКОЕ ЗВЁЗДНОЕ НЕБО + РЕДКИЕ ПЛАВНЫЕ ПАДАЮЩИЕ МЕЛКИЕ ЗВЁЗДЫ (1x, 40fps)
+   * 1. ЗВЁЗДНОЕ НЕБО + МЕДЛЕННО ПАДАЮЩАЯ ЗВЁЗДНАЯ ПЫЛЬ + РЕДКИЕ ПАДАЮЩИЕ ЗВЁЗДЫ
    * ========================================================================= */
   const starCanvas = document.getElementById('ali-starfield-canvas');
   const starCtx = starCanvas.getContext('2d');
+  const dustCanvas = document.getElementById('ali-stardust-overlay');
+  const dustCtx = dustCanvas ? dustCanvas.getContext('2d') : null;
+
+  let viewW = window.innerWidth;
+  let viewH = window.innerHeight;
+  let dustDpr = 1;
   let bgStars = [];
+  let bgDust = [];
+  let fgDust = [];
   let shootingStars = [];
   let nextMeteorAt = performance.now() + 2800;
   let starLastDraw = 0;
 
-  function initStarfield() {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    starCanvas.width = w;
-    starCanvas.height = h;
+  const DUST_COLORS = [
+    [235, 246, 255], // ледяной звёздный белый
+    [156, 214, 255], // космический голубой
+    [118, 188, 255], // свечение атмосферы
+    [199, 214, 255], // лунный светло-синий
+    [255, 244, 206], // редкий тёплый блик звезды
+  ];
 
-    const count = Math.min(85, Math.max(42, Math.floor((w * h) / 14000)));
-    bgStars = Array.from({ length: count }, () => ({
+  function createDustParticle(w, h, isForeground) {
+    const colorIdx = Math.random() < 0.12 ? 4 : Math.floor(Math.random() * 4);
+    const rgb = DUST_COLORS[colorIdx];
+    const isGlint = Math.random() < (isForeground ? 0.22 : 0.16);
+    return {
       x: Math.random() * w,
       y: Math.random() * h,
-      r: 0.7 + Math.random() * 1.7,
+      r: isForeground ? 0.65 + Math.random() * 1.15 : 0.6 + Math.random() * 1.35,
+      vy: isForeground ? 11 + Math.random() * 16 : 7 + Math.random() * 14, // медленно падает вниз (px/сек)
+      vxDrift: (Math.random() - 0.5) * 4.5, // лёгкий боковой дрейф
+      swayAmp: isForeground ? 6 + Math.random() * 14 : 4 + Math.random() * 12,
+      swayFreq: 0.35 + Math.random() * 0.65,
       phase: Math.random() * Math.PI * 2,
-      speed: 0.9 + Math.random() * 1.9,
-      hue: Math.random() < 0.22 ? '#ffe885' : Math.random() < 0.45 ? '#c4b5fd' : '#ffffff',
-      sparkle: Math.random() < 0.16,
+      twinkleSpeed: 1.1 + Math.random() * 2.1,
+      twinklePhase: Math.random() * Math.PI * 2,
+      baseAlpha: isForeground ? 0.24 + Math.random() * 0.34 : 0.32 + Math.random() * 0.44,
+      rgb,
+      glint: isGlint,
+    };
+  }
+
+  function initStarfield() {
+    viewW = window.innerWidth;
+    viewH = window.innerHeight;
+    starCanvas.width = viewW;
+    starCanvas.height = viewH;
+
+    if (dustCanvas && dustCtx) {
+      dustDpr = Math.min(window.devicePixelRatio || 1, 2);
+      dustCanvas.width = Math.round(viewW * dustDpr);
+      dustCanvas.height = Math.round(viewH * dustDpr);
+    }
+
+    const area = viewW * viewH;
+    const starCount = Math.min(80, Math.max(40, Math.floor(area / 15000)));
+    bgStars = Array.from({ length: starCount }, () => ({
+      x: Math.random() * viewW,
+      y: Math.random() * viewH,
+      r: 0.7 + Math.random() * 1.6,
+      phase: Math.random() * Math.PI * 2,
+      speed: 0.9 + Math.random() * 1.8,
+      hue: Math.random() < 0.2 ? '#ffe885' : Math.random() < 0.48 ? '#bae0ff' : '#ffffff',
+      sparkle: Math.random() < 0.14,
     }));
+
+    const bgDustCount = Math.min(72, Math.max(36, Math.floor(area / 17000)));
+    bgDust = Array.from({ length: bgDustCount }, () => createDustParticle(viewW, viewH, false));
+
+    const fgDustCount = Math.min(28, Math.max(15, Math.floor(area / 42000)));
+    fgDust = Array.from({ length: fgDustCount }, () => createDustParticle(viewW, viewH, true));
+  }
+
+  function drawDustLayer(ctx, particles, dt, t, w, h) {
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      p.y += p.vy * dt;
+      p.x += p.vxDrift * dt;
+
+      if (p.y > h + 16) {
+        p.y = -12 - Math.random() * 24;
+        p.x = Math.random() * w;
+      }
+      if (p.x < -20) p.x = w + 16;
+      else if (p.x > w + 20) p.x = -16;
+
+      const drawX = p.x + Math.sin(t * p.swayFreq + p.phase) * p.swayAmp;
+      const drawY = p.y;
+
+      // Плавное появление сверху и растворение снизу
+      let edgeFade = 1;
+      if (drawY < 70) edgeFade = Math.max(0, (drawY + 12) / 82);
+      else if (drawY > h - 70) edgeFade = Math.max(0, (h + 16 - drawY) / 86);
+
+      const twinkle = 0.42 + 0.58 * (0.5 + 0.5 * Math.sin(t * p.twinkleSpeed + p.twinklePhase));
+      const alpha = p.baseAlpha * twinkle * edgeFade;
+      if (alpha <= 0.015) continue;
+
+      const [r, g, b] = p.rgb;
+
+      // Мягкий светящийся ореол пылинки
+      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(alpha * 0.26).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(drawX, drawY, p.r * 2.8, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Яркое ядро пылинки или тонкая микро-искорка
+      ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`;
+      if (p.glint && twinkle > 0.72) {
+        const len = p.r * 3.1;
+        ctx.beginPath();
+        ctx.moveTo(drawX, drawY - len);
+        ctx.lineTo(drawX + len * 0.22, drawY - len * 0.22);
+        ctx.lineTo(drawX + len, drawY);
+        ctx.lineTo(drawX + len * 0.22, drawY + len * 0.22);
+        ctx.lineTo(drawX, drawY + len);
+        ctx.lineTo(drawX - len * 0.22, drawY + len * 0.22);
+        ctx.lineTo(drawX - len, drawY);
+        ctx.lineTo(drawX - len * 0.22, drawY - len * 0.22);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(drawX, drawY, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
 
   function spawnShootingStar(now, w, h) {
@@ -48,7 +154,7 @@
       angle,
       t0: now,
       dur,
-      warm: Math.random() < 0.65,
+      warm: Math.random() < 0.45,
     });
 
     // Редко, чтобы не мешали интерфейсу: следующая через 4.8–8.8 секунд
@@ -57,31 +163,32 @@
 
   function renderStarfield(now) {
     requestAnimationFrame(renderStarfield);
-    if (now - starLastDraw < 24) return;
+    if (now - starLastDraw < 22) return;
+    const dt = starLastDraw ? Math.min(0.05, (now - starLastDraw) * 0.001) : 0.025;
     starLastDraw = now;
 
-    const w = starCanvas.width;
-    const h = starCanvas.height;
+    const w = viewW;
+    const h = viewH;
     starCtx.clearRect(0, 0, w, h);
     const t = now * 0.001;
 
     for (let i = 0; i < bgStars.length; i++) {
       const s = bgStars[i];
-      const alpha = 0.28 + 0.72 * (0.5 + 0.5 * Math.sin(t * s.speed + s.phase));
+      const alpha = 0.26 + 0.74 * (0.5 + 0.5 * Math.sin(t * s.speed + s.phase));
       starCtx.globalAlpha = alpha;
       starCtx.fillStyle = s.hue;
 
       if (s.sparkle) {
-        const len = s.r * 3.1;
+        const len = s.r * 3.0;
         starCtx.beginPath();
         starCtx.moveTo(s.x, s.y - len);
-        starCtx.lineTo(s.x + len * 0.26, s.y - len * 0.26);
+        starCtx.lineTo(s.x + len * 0.25, s.y - len * 0.25);
         starCtx.lineTo(s.x + len, s.y);
-        starCtx.lineTo(s.x + len * 0.26, s.y + len * 0.26);
+        starCtx.lineTo(s.x + len * 0.25, s.y + len * 0.25);
         starCtx.lineTo(s.x, s.y + len);
-        starCtx.lineTo(s.x - len * 0.26, s.y + len * 0.26);
+        starCtx.lineTo(s.x - len * 0.25, s.y + len * 0.25);
         starCtx.lineTo(s.x - len, s.y);
-        starCtx.lineTo(s.x - len * 0.26, s.y - len * 0.26);
+        starCtx.lineTo(s.x - len * 0.25, s.y - len * 0.25);
         starCtx.closePath();
         starCtx.fill();
       } else {
@@ -91,8 +198,14 @@
       }
     }
 
+    starCtx.globalAlpha = 1;
+
+    // Медленно падающая звёздная пыль в космическом пространстве (задний слой)
+    drawDustLayer(starCtx, bgDust, dt, t, w, h);
+
     // Редкие плавные падающие мелкие звёзды (только после завершения заставки)
-    if (!document.body.classList.contains('is-intro-playing') && now >= nextMeteorAt && shootingStars.length < 2) {
+    const introActive = document.body.classList.contains('is-intro-playing');
+    if (!introActive && now >= nextMeteorAt && shootingStars.length < 2) {
       spawnShootingStar(now, w, h);
     }
 
@@ -103,7 +216,6 @@
         shootingStars.splice(i, 1);
         continue;
       }
-      // Мягкое появление и растворение
       const env = Math.sin(u * Math.PI);
       const easeU = u * (1.2 - 0.2 * u);
       const x = m.x0 + m.dx * easeU;
@@ -112,8 +224,8 @@
       const ty = y - Math.sin(m.angle) * m.tailLen * (0.55 + 0.45 * env);
 
       const grad = starCtx.createLinearGradient(x, y, tx, ty);
-      grad.addColorStop(0, m.warm ? `rgba(255, 246, 196, ${0.82 * env})` : `rgba(236, 244, 255, ${0.78 * env})`);
-      grad.addColorStop(0.42, m.warm ? `rgba(255, 214, 92, ${0.34 * env})` : `rgba(186, 206, 255, ${0.30 * env})`);
+      grad.addColorStop(0, m.warm ? `rgba(255, 246, 196, ${0.82 * env})` : `rgba(220, 240, 255, ${0.82 * env})`);
+      grad.addColorStop(0.42, m.warm ? `rgba(255, 214, 92, ${0.34 * env})` : `rgba(128, 196, 255, ${0.34 * env})`);
       grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
 
       starCtx.globalAlpha = 1;
@@ -125,15 +237,23 @@
       starCtx.lineTo(tx, ty);
       starCtx.stroke();
 
-      // Мелкая яркая точка-головка звёздочки
       starCtx.globalAlpha = 0.88 * env;
-      starCtx.fillStyle = m.warm ? '#fff9d6' : '#ffffff';
+      starCtx.fillStyle = m.warm ? '#fff9d6' : '#eff8ff';
       starCtx.beginPath();
       starCtx.arc(x, y, 1.6, 0, Math.PI * 2);
       starCtx.fill();
     }
 
     starCtx.globalAlpha = 1;
+
+    // Невесомый передний слой медленно падающей звёздной пыли поверх экрана (только после заставки)
+    if (dustCanvas && dustCtx) {
+      dustCtx.setTransform(dustDpr, 0, 0, dustDpr, 0, 0);
+      dustCtx.clearRect(0, 0, w, h);
+      if (!introActive) {
+        drawDustLayer(dustCtx, fgDust, dt, t, w, h);
+      }
+    }
   }
 
   initStarfield();
